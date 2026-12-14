@@ -83,12 +83,12 @@ MAX_CANDIDATES = 12   # cuántos artículos del día se le pasan a la IA para qu
 EMOL_SEARCH_API = "https://newsapi.ecn.cl/NewsApi/emol/buscador/emol"
 
 # Franja de envío automático (hora Chile) por día: lunes=0 … viernes=4.
-# Objetivo L-J 19:00, V 15:00. (desde, hasta_puntual, hasta_respaldo):
+# Objetivo L 19:30, Ma-J 19:00, V 15:00. (desde, hasta_puntual, hasta_respaldo):
 #  · disparo puntual (cron-job.org, origen=programado): solo hasta `hasta_puntual`.
 #  · respaldo (cron de GitHub, que llega con 1–4 h de atraso): hasta `hasta_respaldo`,
 #    para que el correo salga aunque sea tarde en vez de perderse el día.
 SEND_WINDOWS = {
-    0: ("18:55", "19:30", "23:59"), 1: ("18:55", "19:30", "23:59"),
+    0: ("19:25", "20:00", "23:59"), 1: ("18:55", "19:30", "23:59"),
     2: ("18:55", "19:30", "23:59"), 3: ("18:55", "19:30", "23:59"),
     4: ("14:55", "15:30", "20:59"),
 }

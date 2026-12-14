@@ -1,10 +1,10 @@
 name: Noticias Diarias Chile
 
 on:
-  # HORARIO: lunes a jueves 19:00 CLT, viernes 15:00 CLT.
-  # Los cron de GitHub llegan con 2–5,5 h de ATRASO (medido sep–oct 2026), pero nunca antes
-  # de tiempo. Por eso los cron "de espera" son de MAÑANA: la corrida arranca temprano y
-  # DUERME hasta 18:59 / 14:59 CLT (jobs espera-1 y espera-2, hasta ~11,5 h en total).
+  # HORARIO: lunes 19:30, martes a jueves 19:00, viernes 15:00 CLT.
+  # Los cron de GitHub llegan con horas de ATRASO (2–5,5 h en sep–oct 2026; 10 h o más en
+  # dic), pero nunca antes de tiempo. Por eso los cron "de espera" son tempranos: la corrida
+  # DUERME hasta 19:29 / 18:59 / 14:59 CLT (jobs espera-1 a espera-5, hasta 28 h 45 min).
   # Repo público → minutos de Actions gratis.
   workflow_dispatch:
     inputs:
@@ -28,7 +28,14 @@ on:
   schedule:
     # Espera: arrancan de mañana y duermen hasta la hora exacta (cuatro por si GitHub omite
     # alguno; las que llegan mientras otra duerme quedan en cola y el gate las omite).
-    # Chile UTC-3 (sep–abr) / UTC-4 (abr–sep); espera máxima 10 h 22 min (< 11,5 h).
+    # Chile UTC-3 (sep–abr) / UTC-4 (abr–sep); espera máxima 27 h 52 min (< 28 h 45 min).
+    # Lunes: arranques desde el domingo. Ma-V los cubren además las corridas atrasadas del día
+    # anterior; el lunes no las tenía y por eso llegaba tarde o no llegaba (nov–dic 2026).
+    - cron: '37 19 * * 0'     # D  ≈16:37 CLT (UTC-3) / 15:37 (UTC-4)
+    - cron: '37 22 * * 0'     # D  ≈19:37 CLT (UTC-3) / 18:37 (UTC-4)
+    - cron: '37 1 * * 1'      # D  ≈22:37 CLT (UTC-3) / 21:37 (UTC-4)
+    - cron: '37 4 * * 1'      # L  ≈01:37 CLT (UTC-3) / 00:37 (UTC-4)
+    - cron: '37 7 * * 1'      # L  ≈04:37 CLT (UTC-3) / 03:37 (UTC-4)
     - cron: '37 12 * * 1-4'   # L-J ≈09:37 CLT (UTC-3) / 08:37 (UTC-4)
     - cron: '7 14 * * 1-4'    # L-J ≈11:07 CLT (UTC-3) / 10:07 (UTC-4)
     - cron: '37 15 * * 1-4'   # L-J ≈12:37 CLT (UTC-3) / 11:37 (UTC-4)
@@ -56,28 +63,74 @@ env:
   PUBLIC_BASE_URL: https://matiasargoter.github.io/Noticias-diarias
 
 jobs:
-  # Dos tramos de espera encadenados: cada job de GitHub tiene un límite de 6 h.
+  # Cinco tramos de espera encadenados: cada job de GitHub tiene un límite de 6 h. Cada tramo
+  # corre solo si el anterior avisó que aún falta (o si falló, para retomar la espera).
   espera-1:
     if: ${{ github.event_name == 'schedule' || inputs.hora_envio != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 355
+    outputs:
+      falta: ${{ steps.esperar.outputs.falta }}
     steps:
       - uses: actions/checkout@v4
       - name: Esperar la hora de envío (tramo 1)
+        id: esperar
         run: .github/scripts/esperar.sh "${{ inputs.hora_envio }}"
 
   espera-2:
     needs: espera-1
-    if: ${{ !cancelled() && (github.event_name == 'schedule' || inputs.hora_envio != '') }}
+    if: ${{ !cancelled() && needs.espera-1.result != 'skipped' && needs.espera-1.outputs.falta != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 355
+    outputs:
+      falta: ${{ steps.esperar.outputs.falta }}
     steps:
       - uses: actions/checkout@v4
       - name: Esperar la hora de envío (tramo 2)
+        id: esperar
+        run: .github/scripts/esperar.sh "${{ inputs.hora_envio }}"
+
+  espera-3:
+    needs: espera-2
+    if: ${{ !cancelled() && needs.espera-2.result != 'skipped' && needs.espera-2.outputs.falta != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    outputs:
+      falta: ${{ steps.esperar.outputs.falta }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Esperar la hora de envío (tramo 3)
+        id: esperar
+        run: .github/scripts/esperar.sh "${{ inputs.hora_envio }}"
+
+  espera-4:
+    needs: espera-3
+    if: ${{ !cancelled() && needs.espera-3.result != 'skipped' && needs.espera-3.outputs.falta != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    outputs:
+      falta: ${{ steps.esperar.outputs.falta }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Esperar la hora de envío (tramo 4)
+        id: esperar
+        run: .github/scripts/esperar.sh "${{ inputs.hora_envio }}"
+
+  espera-5:
+    needs: espera-4
+    if: ${{ !cancelled() && needs.espera-4.result != 'skipped' && needs.espera-4.outputs.falta != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    outputs:
+      falta: ${{ steps.esperar.outputs.falta }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Esperar la hora de envío (tramo 5)
+        id: esperar
         run: .github/scripts/esperar.sh "${{ inputs.hora_envio }}"
 
   enviar-noticias:
-    needs: [espera-1, espera-2]
+    needs: [espera-1, espera-2, espera-3, espera-4, espera-5]
     if: ${{ !cancelled() }}   # corre aunque las esperas se omitan (manual) o fallen
     runs-on: ubuntu-latest
     timeout-minutes: 30
